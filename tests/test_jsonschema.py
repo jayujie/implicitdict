@@ -158,6 +158,32 @@ def test_inherited_field_docstrings():
     assert set(schema["required"]) == {"inherited_field", "own_field", "redeclared_field"}
 
 
+def test_field_docstrings_ignore_nested_class_fields():
+    class Outer(ImplicitDict):
+        status: str
+        """The outer status."""
+
+        undocumented: str
+
+        class Nested(ImplicitDict):
+            status: int
+            """The nested status."""
+
+            undocumented: int
+            """Only the nested field is documented."""
+
+    repo = {}
+    implicitdict.jsonschema.make_json_schema(Outer, _resolver, repo)
+    implicitdict.jsonschema.make_json_schema(Outer.Nested, _resolver, repo)
+    outer = repo[_resolver(Outer).name]["properties"]
+    nested = repo[_resolver(Outer.Nested).name]["properties"]
+
+    assert outer["status"] == {"type": "string", "description": "The outer status."}
+    assert outer["undocumented"] == {"type": "string"}
+    assert nested["status"] == {"type": "integer", "description": "The nested status."}
+    assert nested["undocumented"] == {"type": "integer", "description": "Only the nested field is documented."}
+
+
 def test_inherited_field_docstrings_ignore_nested_class_fields():
     class Base(ImplicitDict):
         status: str

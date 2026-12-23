@@ -232,28 +232,26 @@ def _field_docs_for(t: type[ImplicitDict]) -> dict[str, str]:
                 raise
             # Built-in and dynamically created ancestors might not have source.
             continue
-        result.update(_field_docs_from_source(src, inherited=base is not t))
+        result.update(_field_docs_from_source(src))
     return result
 
 
-def _field_docs_from_source(src: str, *, inherited: bool) -> dict[str, str]:
-    doc_lines = None
-    if inherited:
-        # Only inherit descriptions attached to the ancestor's class body.
-        # Keep the original indentation when parsing a nested class.
-        if src[0].isspace():
-            src = "if True:\n" + src
-        class_node = ast.parse(src).body[0]
-        if isinstance(class_node, ast.If):
-            class_node = class_node.body[0]
-        assert isinstance(class_node, ast.ClassDef)
-        doc_lines = {node.lineno for node in class_node.body if isinstance(node, ast.Expr)}
+def _field_docs_from_source(src: str) -> dict[str, str]:
+    # Only use descriptions attached to this class body, not nested scopes.
+    # Keep the original indentation when parsing a nested class.
+    if src[0].isspace():
+        src = "if True:\n" + src
+    class_node = ast.parse(src).body[0]
+    if isinstance(class_node, ast.If):
+        class_node = class_node.body[0]
+    assert isinstance(class_node, ast.ClassDef)
+    doc_lines = {node.lineno for node in class_node.body if isinstance(node, ast.Expr)}
 
     # Curse Guido for rejecting PEP224!  Fine, we'll do it ourselves.
     result = {}
     doc_pattern = r"\n([ \t]+)([_a-zA-Z][_a-zA-Z0-9]*)(?:: [^\n]+)?\n\1(?:\"\"\"|''')((?:.|\s)*?)(?:\"\"\"|''')"
     for m in re.finditer(doc_pattern, src):
-        if doc_lines is not None and src.count("\n", 0, m.start(3)) + 1 not in doc_lines:
+        if src.count("\n", 0, m.start(3)) + 1 not in doc_lines:
             continue
         indent = m.group(1)
         lines = m.group(3).split("\n")
